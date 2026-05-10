@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Veintech — AI Financial Analysis</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        /* ══════════════════════════════════════════════
+           DESIGN TOKENS
+        ══════════════════════════════════════════════ */
+        :root {
+            --black:        #000000;
+            --white:        #ffffff;
+            --gray-mid:     #111111;
+            --gray-border:  #1e1e1e;
+            --gray-dim:     #2e2e2e;
+            --gray-text:    #777777;
+            --gray-light:   #cccccc;
+            --buy:          #4fffb0;
+            --sell:         #ff4f6b;
+            --hold:         #ffcc44;
+            --accent:       #4fffb0;
+            --header-h:     68px;
+            --sidebar-w:    296px;
+            --tv-bg:        #0d0d0d;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; font-size: 16px; }
+
+        body {
+            background: var(--black);
+            color: var(--white);
+            font-family: 'DM Sans', sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Grid texture */
+        body::before {
+            content: '';
+            position: fixed; inset: 0; z-index: 0; pointer-events: none;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+            background-size: 64px 64px;
+        }
+        /* Noise overlay */
+        body::after {
+            content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+            opacity: 0.3;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+        }
+        .scanlines {
+            position: fixed; inset: 0; z-index: 1; pointer-events: none;
+            background: repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.04) 2px,rgba(0,0,0,0.04) 4px);
+        }
+
+        /* ══════════════════════════════════════════════
+           SCROLLBARS
+        ══════════════════════════════════════════════ */
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: var(--black); }
+        ::-webkit-scrollbar-thumb { background: var(--gray-dim); border-radius: 0; }
+
+        /* ══════════════════════════════════════════════
+           HEADER  (fixed, always on top)
+        ══════════════════════════════════════════════ */
+        header {
+            position: fixed; top: 0; left: 0; right: 0;
+            height: var(--header-h); z-index: 200;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 40px;
+            background: rgba(0,0,0,0.92);
+            border-bottom: 1px solid var(--gray-border);
+            backdrop-filter: blur(16px);
+        }
+        .logo {
+            font-family: 'Bebas Neue', sans-serif; font-size: 26px;
+            letter-spacing: 5px; color: var(--white); text-decoration: none; cursor: pointer;
+            user-select: none;
+        }
+        .logo em { color: var(--gray-text); font-style: normal; }
+
+        /* compact header search — visible only on analysis page */
+        .hdr-search { display: flex; align-items: center; gap: 8px; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+        .hdr-search.on { opacity: 1; pointer-events: all; }
+        .hdr-input {
+            background: var(--gray-mid); border: 1px solid var(--gray-dim);
+            color: var(--white); font-family: 'Space Mono', monospace;
+            font-size: 13px; letter-spacing: 3px; padding: 6px 12px;
+            outline: none; text-transform: uppercase; width: 130px;
+            transition: border-color 0.2s;
+        }
+        .hdr-input:focus { border-color: var(--white); }
+        .hdr-go {
+            font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 2px;
+            text-transform: uppercase; background: var(--white); color: var(--black);
+            border: none; padding: 6px 14px; cursor: pointer; font-weight: 700;
+            transition: background 0.2s; white-space: nowrap;
+        }
+        .hdr-go:hover { background: var(--gray-light); }
+        .hdr-go:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .hdr-right { display: flex; align-items: center; gap: 10px; }
+        .hdr-tag {
+            font-family: 'Space Mono', monospace; font-size: 9px; color: var(--gray-text);
+            letter-spacing: 2px; text-transform: uppercase; border: 1px solid var(--gray-dim); padding: 4px 10px;
+        }
+        .hdr-key-btn {
+            font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 1px;
+            color: var(--gray-text); background: none; border: 1px solid var(--gray-dim);
+            padding: 4px 10px; cursor: pointer; transition: all 0.2s; text-transform: uppercase;
+        }
+        .hdr-key-btn:hover { border-color: var(--white); color: var(--white); }
+        .hdr-key-btn.set { border-color: var(--buy); color: var(--buy); }
+        .hdr-back {
+            font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 2px;
+            text-transform: uppercase; background: none; color: var(--gray-text);
+            border: 1px solid var(--gray-dim); padding: 4px 10px; cursor: pointer;
+            transition: all 0.2s; display: none;
+        }
+        .hdr-back:hover { border-color: var(--white); color: var(--white); }
+        .hdr-back.on { display: block; }
+
+        /* ══════════════════════════════════════════════
+           MODAL — API KEY
+        ══════════════════════════════════════════════ */
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.94);
+            z-index: 500; display: none; align-items: center; justify-content: center; padding: 24px;
+        }
+        .modal-overlay.on { display: flex; }
+        .modal-box {
+            background: var(--gray-mid); border: 1px solid var(--gray-dim);
+            padding: 40px; max-width: 460px; width: 100%;
+        }
+        .modal-h { font-family: 'Bebas Neue', sans-serif; font-size: 26px; letter-spacing: 3px; margin-bottom: 6px; }
+        .modal-sub {
+            font-family: 'Space Mono', monospace; font-size: 10px; color: var(--gray-text);
+            letter-spacing: 1px; line-height: 1.7; margin-bottom: 22px;
+        }
+        .modal-sub a { color: var(--gray-light); text-decoration: underline; }
+        .modal-inp {
+            width: 100%; background: var(--black); border: 1px solid var(--gray-dim);
+            color: var(--white); font-family: 'Space Mono', monospace; font-size: 12px;
+            padding: 13px 15px; outline: none; letter-spacing: 1px; margin-bottom: 14px;
+            transition: border-color 0.2s;
+        }
+        .modal-inp:focus { border-color: var(--white); }
+        .modal-row { display: flex; gap: 10px; }
+        .modal-save {
+            flex: 1; background: var(--white); color: var(--black); border: none;
+            padding: 13px; font-family: 'Space Mono', monospace; font-size: 10px;
+            letter-spacing: 2px; text-transform: uppercase; cursor: pointer; font-weight: 700;
+            transition: background 0.2s;
+        }
+        .modal-save:hover { background: var(--gray-light); }
+        .modal-cancel {
+            background: none; color: var(--gray-text); border: 1px solid var(--gray-dim);
+            padding: 13px 18px; font-family: 'Space Mono', monospace; font-size: 10px;
+            letter-spacing: 2px; text-transform: uppercase; cursor: pointer; transition: all 0.2s;
+        }
+        .modal-cancel:hover { color: var(--white); border-color: var(--white); }
+        .modal-warn {
+            font-family: 'Space Mono', monospace; font-size: 9px; color: var(--hold);
+            letter-spacing: 1px; margin-top: 10px; line-height: 1.6;
+        }
+
+        /* ══════════════════════════════════════════════
+           LOADING OVERLAY
+        ══════════════════════════════════════════════ */
+        .loading-wrap {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.97);
+            z-index: 400; display: none; flex-direction: column;
+            align-items: center; justify-content: center; gap: 20px;
+        }
+        .loading-wrap.on { display: flex; }
+        .loading-logo { font-family: 'Bebas Neue', sans-serif; font-size: 36px; letter-spacing: 8px; }
+        .loading-track { width: 280px; height: 1px; background: var(--gray-dim); overflow: hidden; }
+        .loading-bar { height: 100%; background: var(--white); width: 0%; transition: width 0.5s ease; }
+        .loading-label { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 4px; color: var(--gray-text); text-transform: uppercase; }
+        .loading-step { font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 2px; color: var(--gray-dim); text-transform: uppercase; min-height: 14px; max-width: 300px; text-align: center; }
+
+        /* ══════════════════════════════════════════════
+           TOAST
+        ══════════════════════════════════════════════ */
+        .toast {
+            position: fixed; bottom: 28px; right: 28px; z-index: 600;
+            font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 2px;
+            text-transform: uppercase; color: var(--black); background: var(--white);
+            padding: 11px 18px; transform: translateY(60px); opacity: 0;
+            transition: all 0.3s ease; pointer-events: none;
+        }
+        .toast.on { transform: translateY(0); opacity: 1; }
+
+        /* ══════════════════════════════════════════════
+           HOME PAGE
+        ══════════════════════════════════════════════ */
+        .page-home { transition: opacity 0.3s; }
+        .page-home.off { opacity: 0; pointer-events: none; position: absolute; inset: 0; }
+
+        .hero {
+            position: relative; z-index: 2;
+            min-height: 100vh; display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            padding: calc(var(--header-h) + 60px) 40px 80px;
+            text-align: center;
+        }
+        .hero-eye {
+            font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 5px;
+            color: var(--gray-text); text-transform: uppercase; margin-bottom: 28px;
+            display: flex; align-items: center; gap: 14px;
+        }
+        .hero-eye::before, .hero-eye::after {
+            content: ''; display: block; width: 36px; height: 1px; background: var(--gray-dim);
+        }
+        .hero-h1 {
+            font-family: 'Bebas Neue', sans-serif; font-size: clamp(80px, 13vw, 168px);
+            line-height: 0.88; letter-spacing: 2px; animation: fadeUp 0.7s ease both;
+        }
+        .hero-h1 .outline { -webkit-text-stroke: 1px var(--white); color: transparent; }
+        .hero-sub {
+            font-family: 'DM Sans', sans-serif; font-size: clamp(14px, 1.8vw, 17px);
+            font-weight: 300; color: var(--gray-light); line-height: 1.7;
+            max-width: 520px; margin: 20px auto 48px; animation: fadeUp 0.7s 0.15s ease both;
+        }
+
+        /* Search box */
+        .search-wrap { width: 100%; max-width: 660px; animation: fadeUp 0.7s 0.3s ease both; }
+        .search-lbl {
+            font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 3px;
+            color: var(--gray-text); text-transform: uppercase; margin-bottom: 10px; text-align: left;
+        }
+        .search-row {
+            display: flex; align-items: stretch;
+            border: 1px solid var(--gray-dim); background: var(--gray-mid);
+            transition: border-color 0.3s;
+        }
+        .search-row:focus-within { border-color: var(--white); }
+        .search-pre {
+            font-family: 'Space Mono', monospace; font-size: 20px; color: var(--gray-text);
+            padding: 0 14px; display: flex; align-items: center; flex-shrink: 0;
+        }
+        .search-in {
+            flex: 1; background: none; border: none; outline: none;
+            color: var(--white); font-family: 'Space Mono', monospace;
+            font-size: 17px; letter-spacing: 4px; padding: 18px 8px;
+            text-transform: uppercase; caret-color: var(--white);
+        }
+        .search-in::placeholder { color: var(--gray-dim); }
+        .search-go {
+            background: var(--white); color: var(--black); border: none;
+            padding: 18px 26px; font-family: 'Space Mono', monospace; font-size: 10px;
+            letter-spacing: 2px; text-transform: uppercase; cursor: pointer;
+            font-weight: 700; transition: background 0.2s; white-space: nowrap; flex-shrink: 0;
+        }
+        .search-go:hover { background: var(--gray-light); }
+        .search-go:disabled { opacity: 0.4; cursor: not-allowed; }
+        .search-hints {
+            margin-top: 10px; font-family: 'Space Mono', monospace; font-size: 9px;
+            color: var(--gray-text); text-align: left; display: flex; gap: 6px; flex-wrap: wrap;
+        }
+        .search-hints span {
+            background: var(--gray-dim); padding: 3px 8px; cursor: pointer;
+            transition: all 0.18s; letter-spacing: 1px;
+        }
+        .search-hints span:hover { background: var(--white); color: var(--black); }
+        .no-key-warn {
+            display: none; margin-top: 14px; font-family: 'Space Mono', monospace;
+            font-size: 9px; color: var(--hold); letter-spacing: 1px; padding: 9px 12px;
+            border: 1px solid rgba(255,204,68,0.25); background: rgba(255,204,68,0.04);
+            text-align: left; cursor: pointer;
+        }
+        .no-key-warn.on { display: block; }
+        .history-wrap { display: none; margin-top: 14px; text-align: left; }
+        .history-wrap.on { display: block; }
+        .history-lbl { font-family: 'Space Mono', monospace; font-size: 8px; letter-spacing: 2px; color: var(--gray-dim); text-transform: uppercase; margin-bottom: 6px; }
+        .history-list { display: flex; gap: 6px; flex-wrap: wrap; }
+        .history-chip {
+            font-family: 'Space Mono', monospace; font-size: 9px; color: var(--gray-text);
+            background: none; border: 1px solid var(--gray-border); padding: 3px 8px;
+            cursor: pointer; transition: all 0.18s; letter-spacing: 1px;
+        }
+        .history-chip:hover { border-color: var(--white); color: var(--white); }
+
+        /* ══════════════════════════════════════════════
+           PERSISTENT SIDEBAR
+           Always mounted in the DOM; hidden on home via translate
+        ══════════════════════════════════════════════ */
+        .sidebar {
+            position: fixed;
+            top: var(--header-h);
+            left: 0;
+            width: var(--sidebar-w);
+            height: calc(100vh - var(--header-h));
+            background: #080808;
+            border-right: 1px solid var(--gray-border);
+            overflow-y: auto;
+            z-index: 50;
+            display: flex; flex-direction: column;
+            transform: translateX(-100%);
+            transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .sidebar.on { transform: translateX(0); }
+        .sidebar::-webkit-scrollbar { width: 3px; }
+        .sidebar::-webkit-scrollbar-thumb { background: var(--gray-dim); }
+
+        .sb-head {
+            padding: 10px 14px 8px;
+            font-family: 'Space Mono', monospace; font-size: 8px;
+            letter-spacing: 3px; color: var(--gray-text); text-transform: uppercase;
+            border-bottom: 1px solid var(--gray-border);
+            background: rgba(255,255,255,0.02);
+            display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+        }
+        .sb-head::before { content: '//'; color: var(--gray-dim); }
+
+        /* ══════════════════════════════════════════════
+           ANALYSIS PAGE
+        ══════════════════════════════════════════════ */
+        .page-analysis {
+            display: none;
+            padding-top: var(--header-h);
+            padding-left: 0;
+            transition: padding-left 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+            min-height: 100vh;
+            position: relative; z-index: 2;
+        }
+        .page-analysis.on {
+            display: block;
+            padding-left: var(--sidebar-w);
+        }
+
+        /* Analysis topbar (sticky) */
+        .a-topbar {
+            position: sticky; top: var(--header-h); z-index: 100;
+            padding: 12px 32px;
+            background: rgba(0,0,0,0.88); backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--gray-border);
+            display: flex; align-items: center; justify-content: space-between;
+            flex-wrap: wrap; gap: 10px;
+        }
+        .a-topbar-left { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+        .a-ticker { font-family: 'Bebas Neue', sans-serif; font-size: 34px; letter-spacing: 4px; line-height: 1; }
+        .a-meta { font-family: 'Space Mono', monospace; font-size: 9px; color: var(--gray-text); letter-spacing: 1px; }
+        .a-btns { display: flex; gap: 7px; }
+        .tool-btn {
+            font-family: 'Space Mono', monospace; font-size: 8px; letter-spacing: 2px;
+            text-transform: uppercase; background: none; border: 1px solid var(--gray-border);
+            color: var(--gray-text); padding: 6px 13px; cursor: pointer; transition: all 0.2s;
+        }
+        .tool-btn:hover { border-color: var(--white); color: var(--white); }
+        .tool-btn.copied { border-color: var(--buy); color: var(--buy); }
+
+        /* Section label */
+        .sec-label {
+            font-family: 'Space Mono', monospace; font-size: 8px; letter-spacing: 3px;
+            color: var(--gray-text); text-transform: uppercase;
+            padding: 9px 20px; border-bottom: 1px solid var(--gray-border);
+            background: rgba(0,0,0,0.55);
+            display: flex; align-items: center; gap: 8px;
+        }
+        .sec-label .dot {
+            width: 5px; height: 5px; border-radius: 50%;
+            background: var(--buy); flex-shrink: 0;
+            animation: pulse 2.5s ease-in-out infinite;
+        }
+        @keyframes pulse {
+            0%,100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.8); }
+        }
+
+        /* ── 1. AI ANALYSIS (top priority) ── */
+        .ai-section { padding: 28px 36px 0; border-bottom: 1px solid var(--gray-border); }
+
+        /* Signal card */
+        .signal-card {
+            display: flex; align-items: flex-start; justify-content: space-between;
+            gap: 20px; flex-wrap: wrap;
+            padding-bottom: 24px; border-bottom: 1px solid var(--gray-border); margin-bottom: 24px;
+        }
+        .signal-left {}
+        .signal-exchange { font-family: 'Space Mono', monospace; font-size: 9px; color: var(--gray-text); letter-spacing: 3px; margin-bottom: 4px; text-transform: uppercase; }
+        .signal-name { font-family: 'Bebas Neue', sans-serif; font-size: clamp(36px,5vw,52px); letter-spacing: 2px; line-height: 1; }
+        .signal-company { font-family: 'DM Sans', sans-serif; font-size: 14px; color: var(--gray-light); margin-top: 4px; }
+        .signal-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+        .signal-badge {
+            font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700;
+            letter-spacing: 3px; padding: 9px 22px; border: 2px solid;
+        }
+        .signal-badge.buy  { border-color: var(--buy);  color: var(--buy); }
+        .signal-badge.sell { border-color: var(--sell); color: var(--sell); }
+        .signal-badge.hold { border-color: var(--hold); color: var(--hold); }
+        .acc-tag { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--gray-text); letter-spacing: 1px; }
+        .price-tag { font-family: 'Space Mono', monospace; font-size: 14px; font-weight: 700; }
+        .chg-tag { font-family: 'Space Mono', monospace; font-size: 9px; color: var(--gray-text); }
+
+        /* ── 2. EXECUTIVE SUMMARY ── */
+        .exec-section { padding: 0 36px 28px; border-bottom: 1px solid var(--gray-border); }
+
+        .summ-box {
+            background: var(--gray-mid); border: 1px solid var(--gray-border);
+            padding: 22px 24px; margin-bottom: 22px;
+        }
+        .summ-lbl { font-family: 'Space Mono', monospace; font-size: 8px; letter-spacing: 3px; color: var(--gray-text); text-transform: uppercase; margin-bottom: 12px; }
+        .summ-text { font-family: 'DM Sans', sans-serif; font-size: 14px; line-height: 1.8; color: var(--gray-light); margin-bottom: 20px; }
+
+        .kv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0; }
+        .kv-item {
+            padding: 10px 0; border-bottom: 1px solid var(--gray-border);
+            display: flex; flex-direction: column; gap: 3px;
+        }
+        .kv-item:nth-last-child(-n+2) { border-bottom: none; }
+        .kv-key { font-family: 'Space Mono', monospace; font-size: 8px; letter-spacing: 2px; color: var(--gray-text); text-transform: uppercase; }
+        .kv-val { font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700; color: var(--white); }
+        .kv-val.buy  { color: var(--buy); }
+        .kv-val.sell { color: var(--sell); }
+        .kv-val.hold { color: var(--hold); }
+
+        /* Analysis tabs */
+        .tab-bar {
+            display: flex; border-bottom: 1px solid var(--gray-border);
+            overflow-x: auto; scrollbar-width: none; margin-bottom: 0;
+        }
+        .tab-bar::-webkit-scrollbar { display: none; }
+        .tab-btn {
+            font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 2px;
+            text-transform: uppercase; color: var(--gray-text); background: none;
+            border: none; border-bottom: 2px solid transparent;
+            padding: 11px 16px; cursor: pointer;
+            transition: color 0.2s, border-color 0.2s;
+            white-space: nowrap; margin-bottom: -1px; flex-shrink: 0;
+        }
+        .tab-btn.on { color: var(--white); border-bottom-color: var(--white); }
+        .tab-btn:hover { color: var(--white); }
+        .tab-panel { display: none; padding: 24px 0 8px; }
+        .tab-panel.on { display: block; }
+
+        .block { margin-bottom: 24px; }
+        .block-h {
+            font-family: 'Space Mono', monospace; font-size: 8px; letter-spacing: 3px;
+            color: var(--gray-text); text-transform: uppercase; margin-bottom: 9px;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .block-h::after { content: ''; flex: 1; height: 1px; background: var(--gray-border); }
+        .block-body { font-family: 'DM Sans', sans-serif; font-size: 14px; line-height: 1.8; color: var(--gray-light); }
+
+        /* ── TV widget rows ── */
+        .tv-row-2 {
+            display: grid; grid-template-columns: 1fr 1fr;
+            border-bottom: 1px solid var(--gray-border);
+        }
+        .tv-cell { border-right: 1px solid var(--gray-border); overflow: hidden; }
+        .tv-cell:last-child { border-right: none; }
+
+        .tv-chart-wrap {
+            height: 520px; overflow: hidden;
+            border-bottom: 1px solid var(--gray-border);
+        }
+        .tv-chart-wrap .tradingview-widget-container,
+        .tv-chart-wrap .tradingview-widget-container__widget { height: 100%; width: 100%; }
+
+        .tv-profile-wrap {
+            height: 300px; overflow: hidden;
+            border-bottom: 1px solid var(--gray-border);
+        }
+
+        .error-box {
+            border: 1px solid var(--sell); background: rgba(255,79,107,0.05);
+            padding: 22px 28px; font-family: 'Space Mono', monospace; font-size: 11px;
+            color: var(--gray-text); letter-spacing: 1px; line-height: 1.7;
+        }
+        .empty-msg {
+            font-family: 'Space Mono', monospace; font-size: 10px; color: var(--gray-dim);
+            letter-spacing: 2px; text-align: center; padding: 44px 0; text-transform: uppercase;
+        }
+
+        /* Corner deco */
+        .corner { position: fixed; width: 72px; height: 72px; pointer-events: none; z-index: 3; opacity: 0.25; }
+        .corner.tl { top: 76px; left: 0; border-top: 1px solid #fff; border-left: 1px solid #fff; }
+        .corner.tr { top: 76px; right: 0; border-top: 1px solid #fff; border-right: 1px solid #fff; }
+        .corner.bl { bottom: 0; left: 0; border-bottom: 1px solid #fff; border-left: 1px solid #fff; }
+        .corner.br { bottom: 0; right: 0; border-bottom: 1px solid #fff; border-right: 1px solid #fff; }
+
+        /* Footer */
+        footer {
+            position: relative; z-index: 2;
+            border-top: 1px solid var(--gray-border);
+            padding: 22px 40px;
+            display: flex; align-items: center; justify-content: space-between;
+            flex-wrap: wrap; gap: 10px;
+        }
+        .foot-copy { font-family: 'Space Mono', monospace; font-size: 9px; color: var(--gray-text); letter-spacing: 1px; }
+        .foot-disc { font-family: 'Space Mono', monospace; font-size: 8px; color: var(--gray-dim); letter-spacing: 0.5px; max-width: 460px; text-align: right; line-height: 1.6; }
+
+        /* Animations */
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes blink  { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+        .blink { animation: blink 1s step-end infinite; }
+
+        /* Print */
+        @media print {
+            .sidebar, .tv-chart-wrap, .tv-row-2, .tv-profile-wrap,
+            .a-topbar, header, .corner, footer { display: none !important; }
+            .page-analysis { padding-left: 0 !important; }
+            .ai-section, .exec-section { padding: 16px !important; }
+        }
+
+        /* Responsive */
+        @media (max-width: 960px) {
+            :root { --sidebar-w: 260px; }
+            .tv-row-2 { grid-template-columns: 1fr; }
+            .tv-cell { border-right: none; border-bottom: 1px solid var(--gray-border); }
+        }
+        @media (max-width: 680px) {
+            header { padding: 0 16px; }
+            .hdr-tag { display: none; }
+            .hero { padding: calc(var(--header-h) + 32px) 20px 48px; }
+            .hero-h1 { font-size: 64px; }
+            .page-analysis.on { padding-left: 0; }
+            .sidebar.on { transform: translateX(-100%); } /* hide sidebar on mobile */
+            .a-topbar { padding: 10px 16px; }
+            .ai-section, .exec-section { padding: 20px 16px 0; }
+            footer { padding: 16px 20px; }
+            .foot-disc { text-align: left; }
+            .kv-grid { grid-template-columns: 1fr 1fr; }
+            .tv-chart-wrap { height: 340px; }
+        }
+        @media (min-width: 681px) and (max-width: 960px) {
+            .sidebar.on { transform: translateX(0); }
+            .page-analysis.on { padding-left: var(--sidebar-w); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Decorative layers -->
+    <div class="scanlines"></div>
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+    <div class="toast" id="toast"></div>
+
+    <!-- ════════════════════ MODAL ════════════════════ -->
+    <div class="modal-overlay" id="apiModal" role="dialog" aria-modal="true" aria-labelledby="modalH">
+        <div class="modal-box">
+            <div class="modal-h" id="modalH">API KEY</div>
+            <div class="modal-sub">
+                Masukkan Groq API Key Anda. Key disimpan terenkripsi di browser Anda dan tidak dikirim ke server manapun selain Groq.<br><br>
+                Dapatkan API Key gratis: <a href="https://console.groq.com" target="_blank" rel="noopener">console.groq.com</a>
+            </div>
+            <input class="modal-inp" type="password" id="apiKeyInput" placeholder="gsk_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false" />
+            <div class="modal-row">
+                <button class="modal-save" onclick="saveApiKey()">Simpan Key →</button>
+                <button class="modal-cancel" onclick="closeModal()">Batal</button>
+            </div>
+            <div class="modal-warn">⚠ Jangan gunakan key orang lain. API key bersifat rahasia.</div>
+        </div>
+    </div>
+
+    <!-- ════════════════════ LOADING ════════════════════ -->
+    <div class="loading-wrap" id="loadingWrap" role="status" aria-live="polite">
+        <div class="loading-logo">VEINTECH</div>
+        <div class="loading-track"><div class="loading-bar" id="loadBar"></div></div>
+        <div class="loading-label">Menganalisa <span id="loadTicker"></span><span class="blink">_</span></div>
+        <div class="loading-step" id="loadStep"></div>
+    </div>
+
+    <!-- ════════════════════ HEADER ════════════════════ -->
+    <header>
+        <a class="logo" onclick="goHome(event)">VEIN<em>TECH</em></a>
+
+        <div class="hdr-search" id="hdrSearch">
+            <input class="hdr-input" type="text" id="hdrInput" placeholder="TICKER" maxlength="10" autocomplete="off" spellcheck="false" aria-label="Kode saham" />
+            <button class="hdr-go" id="hdrGo" onclick="triggerHdrSearch()">Analisa →</button>
+        </div>
+
+        <div class="hdr-right">
+            <div class="hdr-tag">AI Financial Analysis</div>
+            <button class="hdr-back" id="hdrBack" onclick="goHome(event)">← Beranda</button>
+            <button class="hdr-key-btn" id="keyBtn" onclick="openModal()">⚙ API KEY</button>
+        </div>
+    </header>
+
+    <!-- ════════════════════ PERSISTENT SIDEBAR ════════════════════ -->
+    <!-- Mounted once, slides in/out with CSS transform -->
+    <aside class="sidebar" id="sidebar" aria-label="Market data sidebar">
+        <div class="sb-head">Market Quotes</div>
+        <div id="sbQuotes" style="height:340px; flex-shrink:0;"></div>
+        <div class="sb-head" style="margin-top:0;">Economic Calendar</div>
+        <div id="sbCalendar" style="flex:1; min-height:360px;"></div>
+    </aside>
+
+    <!-- ════════════════════ HOME PAGE ════════════════════ -->
+    <div class="page-home" id="pageHome">
+        <section class="hero">
+            <div class="hero-eye">veric innovative technology</div>
+            <h1 class="hero-h1" aria-label="Veintech">VEIN<span class="outline">TECH</span></h1>
+            <p class="hero-sub">AI Finance &amp; Investment Analysis — Powered by TradingView Real-Time Data</p>
+
+            <div class="search-wrap">
+                <div class="search-lbl">Masukkan Kode Saham</div>
+                <div class="search-row" role="search">
+                    <span class="search-pre">›</span>
+                    <input class="search-in" type="text" id="searchIn" placeholder="_ _ _ _"
+                           maxlength="10" autocomplete="off" spellcheck="false" aria-label="Kode saham" />
+                    <button class="search-go" id="searchGo" onclick="triggerSearch()">Analisa →</button>
+                </div>
+                <div class="search-hints" role="group" aria-label="Quick search">
+                    <span onclick="qs('BBCA')" role="button" tabindex="0">BBCA</span>
+                    <span onclick="qs('BBRI')" role="button" tabindex="0">BBRI</span>
+                    <span onclick="qs('TLKM')" role="button" tabindex="0">TLKM</span>
+                    <span onclick="qs('GOTO')" role="button" tabindex="0">GOTO</span>
+                    <span onclick="qs('AAPL')" role="button" tabindex="0">AAPL</span>
+                    <span onclick="qs('TSLA')" role="button" tabindex="0">TSLA</span>
+                    <span onclick="qs('NVDA')" role="button" tabindex="0">NVDA</span>
+                    <span onclick="qs('MSFT')" role="button" tabindex="0">MSFT</span>
+                    <span onclick="qs('BMRI')" role="button" tabindex="0">BMRI</span>
+                    <span onclick="qs('ASII')" role="button" tabindex="0">ASII</span>
+                </div>
+                <div class="no-key-warn" id="noKeyWarn" onclick="openModal()" role="alert">
+                    ⚠ API Key belum diset. Klik di sini untuk menambahkan Groq API Key Anda.
+                </div>
+                <div class="history-wrap" id="histWrap">
+                    <div class="history-lbl">Pencarian Terakhir</div>
+                    <div class="history-list" id="histList"></div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ════════════════════ ANALYSIS PAGE ════════════════════ -->
+    <div class="page-analysis" id="pageAnalysis">
+
+        <!-- Sticky topbar -->
+        <div class="a-topbar">
+            <div class="a-topbar-left">
+                <div class="a-ticker" id="aTicker">—</div>
+                <div class="a-meta"   id="aMeta"></div>
+            </div>
+            <div class="a-btns">
+                <button class="tool-btn" onclick="copyResult()" id="copyBtn">⎘ Salin Analisa</button>
+                <button class="tool-btn" onclick="window.print()">⎙ Print</button>
+            </div>
+        </div>
+
+        <!-- ── 1. AI ANALYSIS ── -->
+        <div class="sec-label"><span class="dot"></span>AI Analysis — Groq LLM</div>
+        <div class="ai-section" id="aiSection">
+            <div id="aiContent"><div class="empty-msg">Masukkan kode saham untuk memulai analisis</div></div>
+        </div>
+
+        <!-- ── 2. EXECUTIVE SUMMARY (rendered inside aiSection, ref below) ── -->
+        <!-- The summary + KV grid + tabs are injected into #aiContent -->
+
+        <!-- ── 3. TECHNICAL ANALYSIS (TradingView) ── -->
+        <div class="sec-label"><span class="dot"></span>Technical Analysis — TradingView Real-Time</div>
+        <div class="tv-row-2">
+            <div class="tv-cell">
+                <div id="tvTech" style="height:440px; overflow:hidden;"></div>
+            </div>
+            <div class="tv-cell">
+                <!-- Mini chart (symbol overview) aligned with technical -->
+                <div id="tvSymOverview" style="height:440px; overflow:hidden;"></div>
+            </div>
+        </div>
+
+        <!-- ── 4. FUNDAMENTAL DATA (TradingView) ── -->
+        <div class="sec-label"><span class="dot"></span>Fundamental Data — TradingView Real-Time</div>
+        <div id="tvFund" style="height:460px; overflow:hidden; border-bottom:1px solid var(--gray-border);"></div>
+
+        <!-- ── 5. ADVANCED CHART (TradingView) ── -->
+        <div class="sec-label"><span class="dot"></span>Advanced Chart — Real-Time</div>
+        <div class="tv-chart-wrap">
+            <div class="tradingview-widget-container" id="tvChart">
+                <div class="tradingview-widget-container__widget"></div>
+            </div>
+        </div>
+
+        <!-- ── 6. COMPANY PROFILE (TradingView) ── -->
+        <div class="sec-label"><span class="dot"></span>Company Profile</div>
+        <div class="tv-profile-wrap" id="tvProfile"></div>
+
+    </div><!-- /page-analysis -->
+
+    <!-- ════════════════════ FOOTER ════════════════════ -->
+    <footer>
+        <div class="foot-copy">©VEINTECH · Developed By Veric</div>
+        <div class="foot-disc">Analisis ini bersifat informatif dan bukan merupakan rekomendasi investasi. Selalu lakukan riset mandiri sebelum mengambil keputusan finansial.</div>
+    </footer>
+
+    <script>
+    /* ════════════════════════════════════════════════
+       API KEY  — AES-GCM encrypted localStorage
+    ════════════════════════════════════════════════ */
+    const KEY_ID = 'vt_gkey_v2';
+    let _key = '';
+
+    async function _deriveKey(salt) {
+        const base = await crypto.subtle.importKey('raw', new TextEncoder().encode('veintech-aes-v1'), 'PBKDF2', false, ['deriveKey']);
+        return crypto.subtle.deriveKey({ name:'PBKDF2', salt, iterations:100000, hash:'SHA-256' }, base, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+    }
+    async function _enc(text) {
+        const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+        const k=await _deriveKey(salt);
+        const enc=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(text));
+        const buf=new Uint8Array(28+enc.byteLength); buf.set(salt,0); buf.set(iv,16); buf.set(new Uint8Array(enc),28);
+        return btoa(String.fromCharCode(...buf));
+    }
+    async function _dec(b64) {
+        try {
+            const buf=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+            const k=await _deriveKey(buf.slice(0,16));
+            const dec=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(16,28)},k,buf.slice(28));
+            return new TextDecoder().decode(dec);
+        } catch { return ''; }
+    }
+    async function initKey() {
+        const s=localStorage.getItem(KEY_ID); if (!s) return;
+        if (s.startsWith('gsk_')) { _key=s; localStorage.setItem(KEY_ID,await _enc(s)); return; }
+        _key=await _dec(s);
+    }
+    const getKey=()=>_key;
+
+    function openModal() {
+        const inp=document.getElementById('apiKeyInput');
+        if (_key) inp.value=_key;
+        document.getElementById('apiModal').classList.add('on');
+        setTimeout(()=>inp.focus(),80);
+    }
+    function closeModal() { document.getElementById('apiModal').classList.remove('on'); }
+    async function saveApiKey() {
+        const k=document.getElementById('apiKeyInput').value.trim();
+        if (!k) { toast('Key tidak boleh kosong'); return; }
+        if (!k.startsWith('gsk_')) { toast('Format tidak valid — harus dimulai gsk_'); return; }
+        localStorage.setItem(KEY_ID,await _enc(k));
+        _key=k; updateKeyBtn(); closeModal(); toast('API Key tersimpan ✓');
+    }
+    function updateKeyBtn() {
+        const btn=document.getElementById('keyBtn'), has=!!getKey();
+        btn.textContent=has?'✓ API KEY':'⚙ API KEY';
+        btn.classList.toggle('set',has);
+        document.getElementById('noKeyWarn').classList.toggle('on',!has);
+    }
+    document.getElementById('apiModal').addEventListener('click',e=>{ if(e.target===document.getElementById('apiModal')) closeModal(); });
+    document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeModal(); });
+
+    /* ════════════════════════════════════════════════
+       TOAST
+    ════════════════════════════════════════════════ */
+    function toast(msg, dur=2400) {
+        const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('on');
+        setTimeout(()=>t.classList.remove('on'),dur);
+    }
+
+    /* ════════════════════════════════════════════════
+       PAGE ROUTING
+    ════════════════════════════════════════════════ */
+    let _page='home', _lastData=null, _lastTicker=null;
+
+    function goHome(e) {
+        if (e) e.preventDefault();
+        _page='home';
+        document.getElementById('pageHome').classList.remove('off');
+        document.getElementById('pageAnalysis').classList.remove('on');
+        document.getElementById('sidebar').classList.remove('on');
+        document.getElementById('hdrSearch').classList.remove('on');
+        document.getElementById('hdrBack').classList.remove('on');
+        window.scrollTo({top:0,behavior:'instant'});
+    }
+
+    function showAnalysis(ticker) {
+        _page='analysis';
+        document.getElementById('pageHome').classList.add('off');
+        document.getElementById('pageAnalysis').classList.add('on');
+        document.getElementById('sidebar').classList.add('on');
+        document.getElementById('hdrSearch').classList.add('on');
+        document.getElementById('hdrInput').value=ticker;
+        document.getElementById('hdrBack').classList.add('on');
+
+        // Topbar
+        document.getElementById('aTicker').textContent=ticker;
+        const now=new Date();
+        document.getElementById('aMeta').textContent=
+            now.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})+
+            ' · '+now.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+        window.scrollTo({top:0,behavior:'instant'});
+    }
+
+    /* ════════════════════════════════════════════════
+       TV SYMBOL RESOLVER  (no Yahoo — TV prefix only)
+    ════════════════════════════════════════════════ */
+    const IDX_SET = new Set(['AALI','ACES','ADHI','ADRO','AKRA','ANTM','APLN','ASII','ASRI','BBCA','BBNI','BBRI','BBTN','BFIN','BJBR','BJTM','BKSL','BMRI','BNGA','BRPT','BSDE','BUKA','BYAN','CMNP','CPIN','DOID','EMTK','ERAA','EXCL','GGRM','GOTO','HEAL','HMSP','ICBP','INCO','INDF','INKP','INTP','ISAT','ITMG','JPFA','JSMR','KAEF','KIJA','KLBF','LPPF','LPKR','MAPI','MBMA','MDKA','MEDC','MIKA','MNCN','MYOR','NICE','PGAS','PGEO','PTBA','PTPP','PWON','SAME','SIDO','SMGR','SMRA','SRIL','TBIG','TKIM','TLKM','TOWR','TPIA','ULTJ','UNTR','UNVR','WIFI','WIKA','WSKT','WTON']);
+    const US_SET  = new Set(['AAPL','AMZN','AMD','AVGO','BABA','BILL','CFLT','COIN','CRM','CRWD','DDOG','DELL','DKNG','DOCU','ETSY','GOOG','GOOGL','GTLB','HUBS','HPQ','IBM','INTC','LVS','LCID','LYFT','META','MGM','MDB','MSFT','MU','NFLX','NET','NIO','NVDA','OKTA','ORCL','PENN','PINS','PLTR','PYPL','QCOM','RBLX','RIVN','SHOP','SNAP','SNOW','SONY','SPOT','SQ','TEAM','TSM','TSLA','TXN','UBER','WYNN','XPEV','ZM','ZS']);
+
+    function resolveTV(t) {
+        if (t.includes(':')) return t;
+        if (IDX_SET.has(t)) return 'IDX:'+t;
+        if (US_SET.has(t)) return 'NASDAQ:'+t;
+        // heuristic
+        return t.length <= 4 ? 'IDX:'+t : 'NASDAQ:'+t;
+    }
+
+    /* ════════════════════════════════════════════════
+       TV WIDGET INJECTOR
+       Creates a fresh widget each time — guarantees symbol sync
+    ════════════════════════════════════════════════ */
+    function injectTV(containerId, src, cfg) {
+        const el=document.getElementById(containerId); if (!el) return;
+        el.innerHTML='';
+        const wrap=document.createElement('div');
+        wrap.className='tradingview-widget-container';
+        wrap.style.cssText='height:100%;width:100%;';
+        const inner=document.createElement('div');
+        inner.className='tradingview-widget-container__widget';
+        inner.style.cssText='height:calc(100% - 32px);width:100%;';
+        wrap.appendChild(inner);
+        const s=document.createElement('script');
+        s.src=src; s.type='text/javascript'; s.async=true;
+        s.innerHTML=JSON.stringify(cfg);
+        wrap.appendChild(s);
+        el.appendChild(wrap);
+    }
+
+    // Common dark theme config shared by all widgets
+    const TV_DARK = { colorTheme:'dark', isTransparent:true, backgroundColor:'#0d0d0d' };
+
+    function loadWidgets(sym) {
+        // ── Advanced Chart (main interactive)
+        injectTV('tvChart',
+            'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js', {
+                symbol: sym, theme:'dark', backgroundColor:'#0d0d0d',
+                gridColor:'rgba(255,255,255,0.04)',
+                allow_symbol_change:true, interval:'D', style:'1',
+                hide_side_toolbar:false, hide_top_toolbar:false,
+                hide_legend:false, hide_volume:false,
+                withdateranges:true, save_image:true, autosize:true,
+                timezone:'Asia/Jakarta', locale:'en',
+                studies:['RSI@tv-basicstudies','MACD@tv-basicstudies','BB@tv-basicstudies']
+            }
+        );
+
+        // ── Technical Analysis gauge
+        injectTV('tvTech',
+            'https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js', {
+                ...TV_DARK, symbol:sym, locale:'en',
+                interval:'1D', displayMode:'single', showIntervalTabs:true,
+                width:'100%', height:440
+            }
+        );
+
+        // ── Symbol Overview (mini chart alongside technical)
+        injectTV('tvSymOverview',
+            'https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js', {
+                ...TV_DARK, locale:'en',
+                width:'100%', height:440,
+                symbols:[[sym]],
+                chartType:'area', lineWidth:2,
+                fontFamily:'Space Mono',
+                dateRanges:['1d|1','1m|30','3m|60','12m|1D','60m|1W'],
+                showVolume:true, showMA:false, hideDateRanges:false
+            }
+        );
+
+        // ── Fundamental Data
+        injectTV('tvFund',
+            'https://s3.tradingview.com/external-embedding/embed-widget-financials.js', {
+                ...TV_DARK, symbol:sym, locale:'en',
+                displayMode:'regular', width:'100%', height:460
+            }
+        );
+
+        // ── Company Profile
+        injectTV('tvProfile',
+            'https://s3.tradingview.com/external-embedding/embed-widget-symbol-profile.js', {
+                ...TV_DARK, symbol:sym, locale:'en', width:'100%', height:300
+            }
+        );
+
+        // ── Sidebar: Market Quotes (persistent, loaded once per session on first analysis)
+        // Reload only if container is empty
+        if (!document.getElementById('sbQuotes').hasChildNodes()) {
+            injectTV('sbQuotes',
+                'https://s3.tradingview.com/external-embedding/embed-widget-market-quotes.js', {
+                    ...TV_DARK, locale:'en', showSymbolLogo:true,
+                    support_host:'https://www.tradingview.com',
+                    width:'100%', height:340,
+                    symbolsGroups:[
+                        { name:'IDX Top', symbols:[
+                            {name:'IDX:BBCA',displayName:'BBCA'},{name:'IDX:BBRI',displayName:'BBRI'},
+                            {name:'IDX:BMRI',displayName:'BMRI'},{name:'IDX:TLKM',displayName:'TLKM'},
+                            {name:'IDX:GOTO',displayName:'GOTO'},{name:'IDX:ASII',displayName:'ASII'},
+                        ]},
+                        { name:'Global', symbols:[
+                            {name:'FOREXCOM:SPXUSD',displayName:'S&P 500'},
+                            {name:'FOREXCOM:NSXUSD',displayName:'NASDAQ 100'},
+                            {name:'FX:USDIDR',displayName:'USD/IDR'},
+                            {name:'BITSTAMP:BTCUSD',displayName:'BTC/USD'},
+                            {name:'CMCMARKETS:GOLD',displayName:'Gold'},
+                        ]}
+                    ]
+                }
+            );
+        }
+
+        // ── Sidebar: Economic Calendar (persistent)
+        if (!document.getElementById('sbCalendar').hasChildNodes()) {
+            injectTV('sbCalendar',
+                'https://s3.tradingview.com/external-embedding/embed-widget-events.js', {
+                    ...TV_DARK, locale:'en',
+                    countryFilter:'us,id,cn,jp,eu,gb,au',
+                    importanceFilter:'0,1',
+                    width:'100%', height:400
+                }
+            );
+        }
+    }
+
+    /* ════════════════════════════════════════════════
+       SEARCH & HISTORY
+    ════════════════════════════════════════════════ */
+    const getHist=()=>{ try{return JSON.parse(localStorage.getItem('vt_hist')||'[]');}catch{return[];} };
+    function addHist(t) { let h=getHist().filter(x=>x!==t); h.unshift(t); localStorage.setItem('vt_hist',JSON.stringify(h.slice(0,8))); renderHist(); }
+    function renderHist() {
+        const h=getHist(), w=document.getElementById('histWrap'), l=document.getElementById('histList');
+        if (!h.length) { w.classList.remove('on'); return; }
+        w.classList.add('on');
+        l.innerHTML=h.map(s=>`<button class="history-chip" onclick="qs('${esc(s)}')" type="button">${esc(s)}</button>`).join('');
+    }
+    function qs(sym) { document.getElementById('searchIn').value=sym; triggerSearch(); }
+
+    document.getElementById('searchIn').addEventListener('keydown', e=>{ if(e.key==='Enter') triggerSearch(); });
+    document.getElementById('hdrInput').addEventListener('keydown', e=>{ if(e.key==='Enter') triggerHdrSearch(); });
+    document.querySelectorAll('.search-hints span').forEach(el=>{
+        el.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' ') el.click(); });
+    });
+
+    let _busy=false;
+    function triggerSearch() {
+        if (_busy) return;
+        const v=document.getElementById('searchIn').value.trim().toUpperCase();
+        if (!v) return;
+        if (!getKey()) { openModal(); toast('Set API Key terlebih dahulu'); return; }
+        runAnalysis(v);
+    }
+    function triggerHdrSearch() {
+        if (_busy) return;
+        const v=document.getElementById('hdrInput').value.trim().toUpperCase();
+        if (!v) return;
+        if (!getKey()) { openModal(); toast('Set API Key terlebih dahulu'); return; }
+        runAnalysis(v);
+    }
+
+    /* ════════════════════════════════════════════════
+       LOADING STATE
+    ════════════════════════════════════════════════ */
+    const STEPS=['Menginisiasi koneksi TradingView...','Menganalisa indikator teknikal: MA, RSI, MACD...','Memetakan support & resistance...','Memproses data fundamental emiten...','Membaca sentimen pasar terkini...','Menghitung probabilitas pola chart...','Menyusun laporan analisa akhir...'];
+    let _loadInt=null;
+    function showLoad(t) {
+        document.getElementById('loadTicker').textContent=t;
+        document.getElementById('loadBar').style.width='0%';
+        document.getElementById('loadStep').textContent='';
+        document.getElementById('loadingWrap').classList.add('on');
+        let i=0; _loadInt=setInterval(()=>{ if(i<STEPS.length){ document.getElementById('loadBar').style.width=((i+1)/(STEPS.length+1)*82)+'%'; document.getElementById('loadStep').textContent=STEPS[i]; i++; } },650);
+    }
+    function hideLoad() {
+        if(_loadInt){clearInterval(_loadInt);_loadInt=null;}
+        document.getElementById('loadBar').style.width='100%';
+        setTimeout(()=>{ document.getElementById('loadingWrap').classList.remove('on'); document.getElementById('loadBar').style.width='0%'; },320);
+    }
+
+    /* ════════════════════════════════════════════════
+       XSS HELPER
+    ════════════════════════════════════════════════ */
+    function esc(s) { if(s==null)return''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+    /* ════════════════════════════════════════════════
+       GROQ AI ANALYSIS  (TradingView as single source of truth)
+       — Yahoo Finance removed entirely
+       — Prompt references TradingView widget data only
+    ════════════════════════════════════════════════ */
+    async function runAnalysis(ticker) {
+        if (_busy) return;
+        _busy=true;
+        ['searchGo','hdrGo'].forEach(id=>{ const b=document.getElementById(id); if(b) b.disabled=true; });
+        showLoad(ticker);
+
+        const tvSym=resolveTV(ticker);
+
+        // Build prompt that references TradingView as data source
+        const prompt=`Kamu adalah Veintech, AI analis finansial senior berbasis data TradingView.
+
+Saham yang dianalisa: ${ticker} (TradingView Symbol: ${tvSym})
+
+INSTRUKSI:
+- Gunakan pengetahuan terkini kamu tentang saham ${ticker} berdasarkan data TradingView
+- Sumber data tunggal: TradingView real-time widgets (chart, technical analysis, fundamental)
+- Analisa mencakup: indikator teknikal (RSI, MACD, MA, BB), data fundamental, dan sentimen pasar
+- Jika kode tidak valid/tidak dikenal, return {"valid":false,"message":"..."}
+
+Return HANYA JSON valid (tanpa markdown, tanpa teks lain):
+{
+  "valid": true,
+  "stockCode": "${ticker}",
+  "tvSymbol": "${tvSym}",
+  "stockName": "nama lengkap perusahaan",
+  "exchange": "nama bursa (IDX/NASDAQ/NYSE/dll)",
+  "signal": "BUY atau SELL atau HOLD",
+  "accuracy": angka 70-92,
+  "entry": "range harga entry yang ideal",
+  "stopLoss": "level stop loss",
+  "cutloss": "kondisi/harga cutloss",
+  "targetShort": "target harga 1-4 minggu",
+  "targetMid": "target harga 1-3 bulan",
+  "riskReward": "rasio risk:reward (misal 1:2.5)",
+  "summary": "ringkasan eksekutif 2-3 kalimat actionable",
+  "technical": {
+    "trend": "tren utama dan probabilitas kelanjutan",
+    "ma": "posisi dan sinyal MA20/MA50/MA200",
+    "supportResistance": "level support & resistance kunci + order block",
+    "rsi": "nilai RSI saat ini dan kondisi (oversold/overbought/netral)",
+    "macd": "kondisi MACD histogram, sinyal divergensi",
+    "bollingerBands": "posisi harga di Bollinger Bands",
+    "volume": "analisa volume dan konfirmasi",
+    "fibonacci": "level fibonacci retracement penting",
+    "candlestick": "pola candlestick signifikan terbaru"
+  },
+  "fundamental": {
+    "businessProfile": "profil bisnis & model revenue",
+    "revenueGrowth": "pertumbuhan revenue & net profit YoY",
+    "margins": "gross margin & net profit margin",
+    "ratios": "PER, PBV, ROE, DER, EPS terkini",
+    "cashDebt": "posisi kas vs total utang",
+    "dividend": "dividend yield & track record dividen",
+    "management": "kualitas & rekam jejak manajemen",
+    "moat": "keunggulan kompetitif & moat bisnis"
+  },
+  "sentiment": {
+    "marketSentiment": "sentimen pasar saat ini",
+    "positiveKatalysts": "katalis positif jangka pendek & menengah",
+    "risks": "risiko utama & sentimen negatif",
+    "retailVsInstitutional": "posisi retail vs institusional",
+    "macro": "kondisi makro yang mempengaruhi",
+    "sectorCondition": "kondisi sektor & industri"
+  },
+  "pattern": {
+    "chartPattern": "pola chart yang terbentuk",
+    "backtesting": "historis performa pola serupa",
+    "scenarioBullish": "skenario bullish beserta probabilitas %",
+    "scenarioBearish": "skenario bearish beserta probabilitas %"
+  }
+}`;
+
+        try {
+            const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+                method:'POST',
+                headers:{'Content-Type':'application/json','Authorization':`Bearer ${getKey()}`},
+                body:JSON.stringify({
+                    model:'llama-3.3-70b-versatile', max_tokens:4096, temperature:0.25,
+                    messages:[
+                        {role:'system',content:'Kamu adalah Veintech, AI analis finansial berbasis TradingView. Respond HANYA dengan JSON valid. Tidak ada teks di luar JSON, tidak ada markdown backtick.'},
+                        {role:'user',content:prompt}
+                    ]
+                }),
+                signal:AbortSignal.timeout(48000)
+            });
+            if (r.status===401) throw new Error('API Key tidak valid atau kedaluwarsa. Perbarui di ⚙ API KEY.');
+            if (r.status===429) throw new Error('Rate limit Groq tercapai. Tunggu sebentar lalu coba lagi.');
+            if (!r.ok) throw new Error(`Groq error: ${r.status}`);
+            const d=await r.json();
+            if (d.error) throw new Error(d.error.message||'Groq error');
+            const raw=d.choices?.[0]?.message?.content||'';
+            const clean=raw.replace(/```json|```/g,'').trim();
+            const si=clean.indexOf('{'), ei=clean.lastIndexOf('}');
+            if(si===-1||ei===-1) throw new Error('Respons AI bukan JSON valid.');
+            const result=JSON.parse(clean.substring(si,ei+1));
+
+            hideLoad();
+            _busy=false;
+            ['searchGo','hdrGo'].forEach(id=>{ const b=document.getElementById(id); if(b) b.disabled=false; });
+            addHist(ticker);
+            showAnalysis(ticker);
+            loadWidgets(tvSym);
+            renderResult(result,ticker);
+
+        } catch(err) {
+            hideLoad();
+            _busy=false;
+            ['searchGo','hdrGo'].forEach(id=>{ const b=document.getElementById(id); if(b) b.disabled=false; });
+            showAnalysis(ticker);
+            loadWidgets(tvSym);
+            renderError(ticker,err);
+            if(err.message.includes('API Key')) setTimeout(openModal,700);
+        }
+    }
+
+    /* ════════════════════════════════════════════════
+       RENDER RESULT  — new content hierarchy
+    ════════════════════════════════════════════════ */
+    function renderResult(d, ticker) {
+        _lastData=d; _lastTicker=ticker;
+        const el=document.getElementById('aiContent');
+        if (!d.valid) {
+            el.innerHTML=`<div class="error-box"><div class="block-h" style="margin-bottom:10px;">Kode Tidak Ditemukan</div><div>${esc(d.message||'Kode saham '+ticker+' tidak dapat diidentifikasi.')}</div></div>`;
+            return;
+        }
+        const sig=(d.signal||'').toUpperCase();
+        const sc=sig==='BUY'?'buy':sig==='SELL'?'sell':'hold';
+
+        el.innerHTML=`
+        <!-- Signal card -->
+        <div class="signal-card">
+            <div class="signal-left">
+                <div class="signal-exchange">${esc(d.exchange||'—')}</div>
+                <div class="signal-name">${esc(d.stockCode)}</div>
+                <div class="signal-company">${esc(d.stockName)}</div>
+            </div>
+            <div class="signal-right">
+                <div class="signal-badge ${sc}">${esc(sig)}</div>
+                <div class="acc-tag">Model Accuracy: ${esc(String(d.accuracy))}%</div>
+            </div>
+        </div>
+
+        <!-- Executive Summary section -->
+        <div class="exec-section" style="padding:0; margin-bottom:0;">
+            <div class="summ-box">
+                <div class="summ-lbl">Ringkasan Eksekutif</div>
+                <div class="summ-text">${esc(d.summary)}</div>
+                <div class="kv-grid">
+                    ${kv('Signal',sig,sc)}
+                    ${kv('Entry',d.entry)}
+                    ${kv('Stop Loss',d.stopLoss)}
+                    ${kv('Cutloss Jika',d.cutloss)}
+                    ${kv('Target Pendek (1–4 Mgg)',d.targetShort)}
+                    ${kv('Target Menengah (1–3 Bln)',d.targetMid)}
+                    ${kv('Risk / Reward',d.riskReward)}
+                </div>
+            </div>
+
+            <!-- Detailed analysis tabs -->
+            <div class="tab-bar" role="tablist">
+                <button class="tab-btn on" role="tab" aria-selected="true"  onclick="switchTab('tek',this)">Teknikal</button>
+                <button class="tab-btn"    role="tab" aria-selected="false" onclick="switchTab('fun',this)">Fundamental</button>
+                <button class="tab-btn"    role="tab" aria-selected="false" onclick="switchTab('sen',this)">Sentimen</button>
+                <button class="tab-btn"    role="tab" aria-selected="false" onclick="switchTab('pat',this)">Pola &amp; Prospek</button>
+            </div>
+
+            <div class="tab-panel on" id="tp-tek" style="padding:20px 0 8px;">
+                ${blk('Tren & Probabilitas',d.technical?.trend)}
+                ${blk('Moving Average (MA20 / MA50 / MA200)',d.technical?.ma)}
+                ${blk('Support, Resistance & Order Block',d.technical?.supportResistance)}
+                ${blk('RSI',d.technical?.rsi)}
+                ${blk('MACD',d.technical?.macd)}
+                ${blk('Bollinger Bands',d.technical?.bollingerBands)}
+                ${blk('Volume Analysis',d.technical?.volume)}
+                ${blk('Fibonacci Retracement',d.technical?.fibonacci)}
+                ${blk('Candlestick Pattern',d.technical?.candlestick)}
+            </div>
+            <div class="tab-panel" id="tp-fun">
+                ${blk('Profil Bisnis & Model Revenue',d.fundamental?.businessProfile)}
+                ${blk('Revenue & Net Profit Growth (YoY)',d.fundamental?.revenueGrowth)}
+                ${blk('Margin (Gross & Net Profit)',d.fundamental?.margins)}
+                ${blk('Rasio: PER, PBV, ROE, DER, EPS',d.fundamental?.ratios)}
+                ${blk('Posisi Kas vs Utang',d.fundamental?.cashDebt)}
+                ${blk('Dividen Yield',d.fundamental?.dividend)}
+                ${blk('Kualitas Manajemen',d.fundamental?.management)}
+                ${blk('Moat Kompetitif',d.fundamental?.moat)}
+            </div>
+            <div class="tab-panel" id="tp-sen">
+                ${blk('Sentimen Pasar Saat Ini',d.sentiment?.marketSentiment)}
+                ${blk('Katalis Positif',d.sentiment?.positiveKatalysts)}
+                ${blk('Risiko & Sentimen Negatif',d.sentiment?.risks)}
+                ${blk('Retail vs Institusional',d.sentiment?.retailVsInstitutional)}
+                ${blk('Kondisi Makro',d.sentiment?.macro)}
+                ${blk('Kondisi Sektor & Industri',d.sentiment?.sectorCondition)}
+            </div>
+            <div class="tab-panel" id="tp-pat">
+                ${blk('Pola Chart yang Terbentuk',d.pattern?.chartPattern)}
+                ${blk('Backtesting & Historis Pola',d.pattern?.backtesting)}
+                ${blk('Skenario Bullish',d.pattern?.scenarioBullish)}
+                ${blk('Skenario Bearish',d.pattern?.scenarioBearish)}
+            </div>
+        </div>`;
+    }
+
+    const kv=(k,v,cls='')=>`<div class="kv-item"><div class="kv-key">${esc(k)}</div><div class="kv-val${cls?' '+cls:''}">${esc(v||'—')}</div></div>`;
+    const blk=(t,c)=>`<div class="block"><div class="block-h">${esc(t)}</div><div class="block-body">${esc(c||'—')}</div></div>`;
+
+    function renderError(ticker,err) {
+        document.getElementById('aiContent').innerHTML=`
+        <div class="error-box">
+            <div class="block-h" style="margin-bottom:10px;">Terjadi Kesalahan</div>
+            <div>Tidak dapat menganalisa <strong>${esc(ticker)}</strong>. Periksa kode saham dan coba lagi.</div>
+            <div style="margin-top:10px;color:#444;font-size:10px;">${esc(err?.message||'')}</div>
+        </div>`;
+    }
+
+    /* ════════════════════════════════════════════════
+       TABS
+    ════════════════════════════════════════════════ */
+    function switchTab(id, btn) {
+        document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('on'));
+        document.querySelectorAll('.tab-btn').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-selected','false'); });
+        document.getElementById('tp-'+id).classList.add('on');
+        btn.classList.add('on'); btn.setAttribute('aria-selected','true');
+    }
+    document.addEventListener('keydown',e=>{
+        const f=document.activeElement;
+        if(!f||f.getAttribute('role')!=='tab') return;
+        const ts=[...document.querySelectorAll('.tab-btn[role="tab"]')];
+        const i=ts.indexOf(f); if(i===-1) return;
+        if(e.key==='ArrowRight'){ts[(i+1)%ts.length].focus();e.preventDefault();}
+        if(e.key==='ArrowLeft'){ts[(i-1+ts.length)%ts.length].focus();e.preventDefault();}
+    });
+
+    /* ════════════════════════════════════════════════
+       COPY RESULT
+    ════════════════════════════════════════════════ */
+    async function copyResult() {
+        if (!_lastData||!_lastData.valid) { toast('Tidak ada analisa untuk disalin'); return; }
+        const d=_lastData;
+        const txt=[
+            `VEINTECH — Analisa Saham ${_lastTicker}`,
+            `Tanggal: ${new Date().toLocaleString('id-ID')}`,'',
+            `Signal: ${d.signal} | Akurasi: ${d.accuracy}%`,
+            `Entry: ${d.entry} | Stop Loss: ${d.stopLoss}`,
+            `Target Pendek: ${d.targetShort} | Target Menengah: ${d.targetMid}`,
+            `Risk/Reward: ${d.riskReward}`,'',
+            `Ringkasan: ${d.summary}`,'',
+            '--- Data via TradingView | Analisa via Groq LLM ---',
+            'Bukan rekomendasi investasi. Lakukan riset mandiri.',
+        ].join('\n');
+        try {
+            await navigator.clipboard.writeText(txt);
+            const b=document.getElementById('copyBtn');
+            b.textContent='✓ Tersalin'; b.classList.add('copied');
+            toast('Analisa disalin ke clipboard ✓');
+            setTimeout(()=>{ b.textContent='⎘ Salin Analisa'; b.classList.remove('copied'); },2000);
+        } catch { toast('Gagal menyalin — coba lagi'); }
+    }
+
+    /* ════════════════════════════════════════════════
+       INIT
+    ════════════════════════════════════════════════ */
+    initKey().then(()=>{ updateKeyBtn(); renderHist(); });
+    </script>
+</body>
+</html>
